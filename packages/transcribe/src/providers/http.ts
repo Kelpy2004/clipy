@@ -113,7 +113,12 @@ async function send(provider: string, url: string, init: RequestInit, signal: Ab
   let res: Response;
   try {
     const body = await bodyBytes(url, init);
-    let finalInit: RequestInit & { duplex?: "half" } = { ...init, redirect: "error", signal: combined };
+    // Keys travel in headers (Authorization, xi-api-key, x-goog-api-key), never
+    // as cookies or URL credentials, so credentials are omitted. This also skips
+    // fetch's 401-credential-retry step, which undici 7.21 (Node 24.14) fails for
+    // a streamed upload body with "expected non-null body source" instead of
+    // returning the 401 response.
+    let finalInit: RequestInit & { duplex?: "half" } = { ...init, redirect: "error", credentials: "omit", signal: combined };
     if (body) {
       // Streamed in slices so a slow upload that is still moving is not cut
       // off; once it has all gone, the provider gets the longer answer wait.

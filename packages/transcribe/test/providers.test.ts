@@ -738,6 +738,21 @@ describe("response safety", () => {
   });
 });
 
+describe("a 401 to a streamed upload body", () => {
+  it("surfaces the HTTP 401 as a ProviderError, not a network error", async () => {
+    server = await fakeServer((_req, res) => json(res, { error: "bad key" }, 401));
+    // The request body is streamed in slices for progress. undici 7.21 (Node 24.14)
+    // follows fetch's 401-credential-retry step and fails a stream body with
+    // "expected non-null body source"; omitting credentials in send() avoids it.
+    const body = new Uint8Array(128 * 1024).fill(1);
+    const err = await requestJson("deepgram", `${server.url}/listen`, { method: "POST", headers: { authorization: "Token k" }, body }).catch(
+      (e: Error) => e,
+    );
+    expect(err).toBeInstanceOf(ProviderError);
+    expect((err as ProviderError).status).toBe(401);
+  });
+});
+
 describe("diarize support", () => {
   it("rejects chunked and non-diarizing engines when diarize is enabled", async () => {
     for (const config of [
