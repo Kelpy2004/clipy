@@ -437,4 +437,18 @@ describe("grouping", () => {
     ];
     expect(groupWordsIntoSegments(words).map((segment) => segment.text)).toEqual([text, "Next"]);
   });
+
+  it("keeps the space before a word that starts with punctuation, and clings a whole punctuation word", () => {
+    const seg = (texts: string[]) =>
+      groupWordsIntoSegments(texts.map((text, i) => ({ start: i * 0.3, end: i * 0.3 + 0.25, text }))).map((s) => s.text);
+    // A word that only starts with punctuation keeps its space (dotfiles, extensions, .NET, prices, ports).
+    expect(seg(["Copy", "the", ".env", "file."])).toEqual(["Copy the .env file."]);
+    expect(seg(["Add", "it", "to", ".gitignore", "first."])).toEqual(["Add it to .gitignore first."]);
+    expect(seg(["We", "ship", ".NET", "8", "today."])).toEqual(["We ship .NET 8 today."]);
+    expect(seg(["It", "costs", ".99", "a", "month."])).toEqual(["It costs .99 a month."]);
+    expect(seg(["The", "app", "is", "on", ":3000", "now."])).toEqual(["The app is on :3000 now."]);
+    // A whole punctuation word still attaches to the word before it.
+    expect(seg(["Then", ",", "we", "wait", "..."])).toEqual(["Then, we wait..."]);
+    expect(seg(["What", "?!"])).toEqual(["What?!"]);
+  });
 });
