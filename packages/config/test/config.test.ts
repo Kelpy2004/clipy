@@ -240,6 +240,21 @@ describe("transcription presets", () => {
     });
   });
 
+  it("rejects a non-http(s) CLIPY_TRANSCRIBE_BASE_URL, without showing the value", () => {
+    for (const bad of ["not-a-url", "ftp://example.com/v1", "file:///etc/passwd"]) {
+      const error = errorOf(() => loadConfig({ ...env, CLIPY_TRANSCRIBE_BASE_URL: bad, CLIPY_TRANSCRIBE_MODEL: "whisper-1" }));
+      expect(error.message, bad).toMatch(/http:\/\/ or https:\/\/ URL/);
+      expect(error.message, bad).not.toContain(bad);
+    }
+    // A valid http(s) base URL still loads.
+    expect(loadConfig({ ...env, CLIPY_TRANSCRIBE_BASE_URL: "http://127.0.0.1:8000/v1", CLIPY_TRANSCRIBE_MODEL: "large-v3" }).transcription).toEqual({
+      kind: "openai-compatible",
+      baseUrl: "http://127.0.0.1:8000/v1",
+      apiKey: "",
+      model: "large-v3",
+    });
+  });
+
   it("refuses CLIPY_TRANSCRIBE_BASE_URL with a keyed provider, without showing the key", () => {
     for (const kind of ["deepgram", "assemblyai", "elevenlabs", "gemini"]) {
       const error = errorOf(() =>
