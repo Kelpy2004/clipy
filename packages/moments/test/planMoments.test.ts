@@ -410,6 +410,27 @@ describe("Control chords when the edges are thinned", () => {
     expect(boundInteractions(events, 5)).toEqual(events.slice(2));
   });
 
+  it("keeps a chord held under a second Control key after the first Control is released", () => {
+    const events: Event[] = [
+      { kind: "down", time_ms: 0, button: 1, x: 1, y: 1 },
+      { kind: "up", time_ms: 1, button: 1, x: 1, y: 1 },
+      { kind: "key_down", time_ms: 2, key_code: CONTROL }, // left Control
+      { kind: "key_down", time_ms: 3, key_code: 62 }, // right Control, also held
+      { kind: "key_up", time_ms: 4, key_code: CONTROL }, // release one: the other is still held
+      { kind: "key_down", time_ms: 5, key_code: 40 }, // "k": still a chord
+      { kind: "key_up", time_ms: 6, key_code: 40 },
+      { kind: "key_up", time_ms: 7, key_code: 62 },
+    ];
+    // The two Control holds and the whole chord fill the budget, so the click
+    // pair is dropped; the chord key and its release stay because the second
+    // Control key still held the hold open.
+    const bounded = boundInteractions(events, 6);
+    expect(bounded).toContain(events[5]);
+    expect(bounded).toContain(events[6]);
+    expect(bounded).not.toContain(events[0]);
+    expect(bounded).not.toContain(events[1]);
+  });
+
   // A seeded mix of clicks, plain key presses, pointer moves and Control holds
   // with one to three chords, sometimes with Shift pressed too (a modifier,
   // so not a chord) and sometimes with the last chord released after Control.
