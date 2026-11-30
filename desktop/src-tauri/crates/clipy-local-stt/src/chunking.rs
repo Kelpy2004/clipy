@@ -330,19 +330,38 @@ fn ends_sentence(s: &str) -> bool {
 }
 
 fn tidy_punctuation(s: &str) -> String {
-    // " ," -> "," for , . ! ? ; : (the TS regex /\s+([,.!?;:])/g).
+    // Drop the space a provider leaves before punctuation it sent as its own
+    // word (" ," -> ","), but only when the run of punctuation is a whole token:
+    // a word that merely starts with punctuation (".env", ".NET", ":3000") keeps
+    // its space. Mirrors the TS regex /\s+([,.!?;:]+)(?=\s|$)/.
+    let is_punct = |c: char| matches!(c, ',' | '.' | '!' | '?' | ';' | ':');
+    let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
     let mut pending_ws = String::new();
-    for c in s.chars() {
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
         if c.is_whitespace() {
             pending_ws.push(c);
+            i += 1;
             continue;
         }
-        if !matches!(c, ',' | '.' | '!' | '?' | ';' | ':') {
+        if is_punct(c) && !pending_ws.is_empty() {
+            // Keep the space unless the whole run of punctuation ends the word.
+            let mut j = i;
+            while j < chars.len() && is_punct(chars[j]) {
+                j += 1;
+            }
+            let whole_token = j >= chars.len() || chars[j].is_whitespace();
+            if !whole_token {
+                out.push_str(&pending_ws);
+            }
+        } else {
             out.push_str(&pending_ws);
         }
         pending_ws.clear();
         out.push(c);
+        i += 1;
     }
     out.push_str(&pending_ws);
     out
@@ -570,6 +589,20 @@ mod tests {
         assert_eq!(g[1].text, "Next one");
         assert_eq!(g[0].end, 0.7); // 0.3 + tail, the "." did not move it
         assert!(g[0].end <= g[1].start);
+    }
+
+    #[test]
+    fn punctuation_clings_only_whole_tokens() {
+        // A word that merely starts with punctuation keeps its space
+        // (dotfiles, extensions, .NET, prices, ports).
+        assert_eq!(tidy_punctuation("Copy the .env file."), "Copy the .env file.");
+        assert_eq!(tidy_punctuation("Add it to .gitignore first."), "Add it to .gitignore first.");
+        assert_eq!(tidy_punctuation("We ship .NET 8 today."), "We ship .NET 8 today.");
+        assert_eq!(tidy_punctuation("It costs .99 a month."), "It costs .99 a month.");
+        assert_eq!(tidy_punctuation("The app is on :3000 now."), "The app is on :3000 now.");
+        // A whole punctuation word still attaches to the word before it.
+        assert_eq!(tidy_punctuation("Then , we wait ..."), "Then, we wait...");
+        assert_eq!(tidy_punctuation("What ?!"), "What?!");
     }
 
     #[test]
