@@ -750,6 +750,9 @@ describe("a 401 to a streamed upload body", () => {
     );
     expect(err).toBeInstanceOf(ProviderError);
     expect((err as ProviderError).status).toBe(401);
+    // The symptom the issue reported: a wrong key reads as an HTTP 401 with a
+    // key hint, not "the provider could not be reached".
+    expect((err as ProviderError).message).toContain("(HTTP 401): check the API key");
   });
 });
 
