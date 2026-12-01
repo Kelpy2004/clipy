@@ -658,6 +658,16 @@ describe("a malformed file", () => {
     expect(error.stack ?? "").not.toContain("sk-secret-123");
   });
 
+  it("counts the line the same for LF, CRLF and bare CR endings", () => {
+    saveConfig({}, env); // create the config directory once
+    // A bad value on line 2; on main the CR-only file is misreported as line 1.
+    for (const nl of ["\n", "\r\n", "\r"]) {
+      writeFileSync(file, ["{", '  "model": ,', "}"].join(nl));
+      const error = errorOf(() => loadConfig(env));
+      expect(error.message, JSON.stringify(nl)).toMatch(/not valid JSON at line 2, column 12\./);
+    }
+  });
+
   // V8 gives no position for an unexpected token, and its message quotes the file.
   it("names the position of an unquoted value, without quoting it", () => {
     writeConfig('{\n  "model": { "preset": "openrouter", "apiKey": sk-or-123 }\n}');
