@@ -116,6 +116,39 @@ async function fakeProvider(reply: unknown, opts: {
   return { baseUrl: `http://127.0.0.1:${port}/v1`, seen };
 }
 
+describe("a spoken cue and off-window clicks", () => {
+  const down = (time_ms: number, x: number) => ({ kind: "down" as const, time_ms, x, y: 100, button: 1 });
+  async function narrated(interactions: LocalMomentInput["interactions"]) {
+    const { baseUrl } = await fakeProvider({ moments: [{ timestamp_ms: 2000, reason: "Points out the Save button" }] });
+    const { plan } = await planMoments(
+      {
+        schemaVersion: 2,
+        durationMs: 6000,
+        capture: { x: 0, y: 0, width: 200, height: 200 },
+        transcript: [{ startMs: 1950, endMs: 2900, text: "This is the Save button." }],
+        interactions,
+        clickElements: [],
+        interactionSelection: "bounded sample; full stream retained locally",
+      },
+      { provider: { baseUrl, model: "stub" } },
+    );
+    return v2(plan);
+  }
+
+  it("keeps the narration on the in-window click, not a closer off-window one", async () => {
+    const inside = down(2800, 80); // x 80 of width 200 -> 0.4
+    const outside = down(2100, 330); // off-window: x 330 is past width 200
+    const onlyInside = await narrated([inside]);
+    expect(onlyInside).toMatchObject([{ frame_at_ms: 2800, x: 0.4, y: 0.5 }]);
+    // A closer off-window click must not steal the cue or drop its coordinates.
+    expect(await narrated([outside, inside])).toEqual(onlyInside);
+    // With only an off-window click, the cue stays spoken at its own time.
+    const onlyOutside = await narrated([outside]);
+    expect(onlyOutside).toMatchObject([{ frame_at_ms: 2000 }]);
+    expect(onlyOutside[0].x).toBeUndefined();
+  });
+});
+
 describe("planMoments, rules only (no provider)", () => {
   it("frames the hold-Control highlight and the clicks without any network", async () => {
     const { plan, planner } = await planMoments(payload());
