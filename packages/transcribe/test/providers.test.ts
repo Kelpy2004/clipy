@@ -1064,6 +1064,39 @@ describe("gemini", () => {
     expect(req.body.toString().replace(readFileSync(input.wavPath).toString("base64"), "<WAV>")).toBe(JSON.stringify(expected));
   });
 
+  it("ignores thinking parts (thought: true) and parses only the answer", async () => {
+    const transcript = { language: "en", segments: [{ start: 0, end: 1, text: "Hello." }] };
+    server = await fakeServer((_req, res) =>
+      json(res, {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: "Let me reason about the audio before writing the JSON...", thought: true },
+                { text: JSON.stringify(transcript) },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    // On main the reasoning prose is prepended to the JSON, so the parse fails.
+    const r = await transcribeGemini(await audioInput(2), { apiKey: KEY, baseUrl: server.url });
+    expect(r.segments).toEqual([{ startMs: 0, endMs: 1000, text: "Hello." }]);
+    expect(r.language).toBe("en");
+  });
+
+  it("rejects a response whose only part is a thinking part, even when its text is valid JSON", async () => {
+    const reasoning = { language: "en", segments: [{ start: 0, end: 1, text: "internal reasoning" }] };
+    server = await fakeServer((_req, res) =>
+      json(res, { candidates: [{ content: { parts: [{ text: JSON.stringify(reasoning), thought: true }] } }] }),
+    );
+    // On main this reasoning JSON is accepted as the transcript instead of being rejected.
+    const err = await transcribeGemini(await audioInput(2), { apiKey: KEY, baseUrl: server.url }).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect((err as ProviderError).message).toContain("no transcript");
+  });
+
   it("chunks long audio, offsets each piece and clamps times to the piece", async () => {
     let n = 0;
     server = await fakeServer((_req, res) => {
