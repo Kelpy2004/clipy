@@ -447,6 +447,41 @@ describe("grouping", () => {
     expect(segs[0].end).toBeCloseTo(1.4);
   });
 
+  it("keeps a standalone punctuation word with its sentence, like groupTokensIntoSegments", () => {
+    const seg = (words: Parameters<typeof groupWordsIntoSegments>[0]) =>
+      groupWordsIntoSegments(words).map((s) => ({ start: s.start, end: s.end, text: s.text }));
+    // A full stop a provider sends on its own after the pause joins "Done"; it must
+    // not start a new segment or stretch the segment's end across the silence.
+    expect(
+      seg([
+        { start: 1, end: 1.3, text: "Done" },
+        { start: 2.5, end: 2.5, text: "." },
+        { start: 2.6, end: 2.9, text: "Next" },
+      ]),
+    ).toEqual([
+      { start: 1, end: 1.3, text: "Done." },
+      { start: 2.6, end: 2.9, text: "Next" },
+    ]);
+    // Punctuation at the end of the audio attaches too, rather than being left alone.
+    expect(
+      seg([
+        { start: 1, end: 1.3, text: "Done" },
+        { start: 2.5, end: 2.5, text: "." },
+      ]),
+    ).toEqual([{ start: 1, end: 1.3, text: "Done." }]);
+    // A speaker label on the lone punctuation must not split it off either.
+    expect(
+      seg([
+        { start: 1, end: 1.3, text: "Done", speaker: "A" },
+        { start: 2.5, end: 2.5, text: ".", speaker: "B" },
+        { start: 2.6, end: 2.9, text: "Next", speaker: "B" },
+      ]),
+    ).toEqual([
+      { start: 1, end: 1.3, text: "Done." },
+      { start: 2.6, end: 2.9, text: "Next" },
+    ]);
+  });
+
   it("only splits a long run where a word starts", () => {
     const tokens = [" a"];
     const ts = [0];

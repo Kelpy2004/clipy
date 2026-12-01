@@ -431,6 +431,16 @@ export function groupWordsIntoSegments(words: TimedWord[], joiner: WordJoiner = 
   for (const w of words) {
     if (!w.text.trim()) continue;
     const last = cur[cur.length - 1];
+    // Punctuation never starts a segment: a standalone sentence-punctuation token
+    // (such as a full stop a provider emits after the pause that follows it) joins
+    // the sentence before it, without a break and without stretching the segment's
+    // end across the gap. The set matches the punctuation the flush step already
+    // clings to the previous word, so dotfiles, prices, and CJK text are untouched.
+    if (last && /^[,.!?;:]+$/.test(w.text.trim())) {
+      cur.push({ ...w, start: last.end, end: last.end });
+      if (SENTENCE_END.test(w.text.trim()) && last.end - cur[0].start >= 3) flush();
+      continue;
+    }
     if (
       last &&
       (w.start - last.end > SEGMENT_GAP_SEC ||
